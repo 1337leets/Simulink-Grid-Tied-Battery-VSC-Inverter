@@ -173,9 +173,9 @@ sub('SRF-PLL', [170 30 270 90]);              buildPLL([c '/SRF-PLL'], LIB);
 sub('Current dq', [340 125 440 185]);         buildCurrentDq([c '/Current dq'], LIB);
 sub('Current controller', [580 240 720 440]); buildCurrentCtrl([c '/Current controller']);
 sub('Modulator', [800 190 900 290]);          buildModulator([c '/Modulator'], LIB);
-add_block('simulink/Signal Routing/Bus Selector', [c '/f, vdq'], 'Position', [950 40 955 80], ...
+add_block('simulink/Signal Routing/Bus Selector', [c '/f, vdq'], 'Position', [950 20 955 100], ...
     'OutputSignals', 'f,vdq');
-outs = {'f_pll', 50; 'vdq', 70; 'idq', 315; 'PQ', 365; 'vdq_inv', 415};
+outs = {'f_pll', 40; 'vdq', 80; 'idq', 315; 'PQ', 365; 'vdq_inv', 415};
 for k = 1:size(outs, 1)
     add_block('simulink/Sinks/Out1', [c '/' outs{k, 1}], 'Position', [1110 outs{k, 2}-7 1140 outs{k, 2}+7]);
 end
@@ -276,7 +276,7 @@ set_param(b('In1'), 'Name', 'pll', 'Position', [20 33 50 47]);
 set_param(b('Out1'), 'Name', 'v_dq', 'Position', [1000 303 1030 317]);
 add_block('simulink/Sources/In1', b('i_dq'), 'Position', [120 203 150 217]);
 add_block('simulink/Sources/In1', b('PQ_ref'), 'Position', [115 318 145 332]);
-add_block('simulink/Sources/In1', b('Vdc'), 'Position', [630 343 660 357]);
+add_block('simulink/Sources/In1', b('Vdc'), 'Position', [630 343 660 357], 'ShowName', 'off');   % the limit block labels its port Vdc
 add_block('simulink/Signal Routing/Bus Selector', b('vdq'), 'Position', [70 30 75 50], 'OutputSignals', 'vdq');
 
 % current reference with limiter

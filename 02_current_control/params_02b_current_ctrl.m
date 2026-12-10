@@ -32,11 +32,16 @@ Kp_i = Lf*wc_i;                         % [V/A]   (9.4)
 Ki_i = Rf*wc_i;                         % [V/A/s] (942)
 
 %% Anti-windup (back-calculation through the PID block's tracking input)
-% Integrator input = Ki*e + Kt*(v_applied - v_unlimited). Kt sets how fast the
-% integrator is pulled back while the voltage limit is active.
+% Integrator input = Ki*e + Kt*(v_applied - v_unlimited), v_unlimited = Kp*e + I.
+% With Kt = Ki/Kp the error terms cancel while the limit is active:
+%   dI/dt = (Ki/Kp)*(v_applied - I)
+% so the integrator relaxes toward the voltage actually applied, whatever the
+% error. A larger Kt (e.g. wc) pulls it to v_applied - Kp*e instead; once the
+% current catches up, that offset is left in the integrator and decays with the
+% slow plant mode Rf/Lf (10 ms) that the pole-zero cancellation leaves behind.
 % The block uses Kt = aw_on*Kt_i, so run_02b can switch it off with one variable.
 aw_on = 1;                              % 1: anti-windup on, 0: off (for comparison)
-Kt_i  = wc_i;                           % [1/s]
+Kt_i  = Ki_i/Kp_i;                      % [1/s] (= Rf/Lf = 100)
 
 %% Voltage limit
 % Linear SPWM: phase peak <= Vdc/2, i.e. |v_dq| <= Vdc/2. The PCC peak is
