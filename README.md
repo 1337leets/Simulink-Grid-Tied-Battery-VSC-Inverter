@@ -23,6 +23,7 @@ A step-by-step Simulink / Simscape Electrical model of a **10 kW grid-tied batte
 | 3b | `03_battery/vsi_03b_lcl` | LCL filter, damping, grid- vs inverter-side current feedback (Variant Source), Q compensation | THD 4.3 % → 1.0 % |
 | 4a | `04_dc_link/vsi_04a_dcdc` | Battery behind a bidirectional DC-DC converter (half bridge); battery current loop; the inverter holds Vdc with an energy loop and battery power feedforward | Vdc within 16 V of 750 V for 8 kW / −5 kW steps (109 V without feedforward) |
 | 4b | `04_dc_link/vsi_04b_pv` | 5 kWp PV string with a boost converter: MPPT (perturb and observe with trend removal), PV voltage and current loops; the battery balances the PV | A cloud (1000 → 300 W/m²) moves the grid power by 0.2 kW instead of 3.9 kW; MPPT ≥ 99.7 % |
+| 4c | `04_dc_link/vsi_04c_wind` | 5 kW wind turbine (PMSG, diode rectifier, boost): optimal-torque MPPT (P&O on the speed for comparison); the battery balances PV and wind | λ held at 7.9 (Cp ≥ 98 % of max) through 10 → 12 → 8 m/s; grid power moves by 0.2 kW |
 
 Each folder holds, per step:
 
@@ -262,6 +263,51 @@ Test: P* = 3 kW from 0.05 s; a cloud takes the irradiance from 1000 to 300 W/m²
 
 ![Step 4b results](images/step04b_results.png)
 
+### Step 4c: small wind turbine (PMSG, diode rectifier, boost)
+
+A 5 kW wind turbine joins the step 4b DC link: rotor R = 1.75 m (5.1 kW at 12 m/s, Cp_max = 0.50 at λ = 8), a 10 pole-pair PMSG (ψ = 0.49 Wb, Ls = 5 mH), a diode rectifier (V_w ≈ 390 V at 5 kW) and a third half bridge as a boost (L_w = 5 mH, C_w = 470 µF). The rotor inertia is time compressed (J = 0.11 kg m² instead of ~2 kg m²), like the irradiance ramps of step 4b.
+
+![Step 4c DC link](images/step04c_dc_link.png)
+
+- **Wind control:** MPPT → boost current loop → duty → carrier PWM. Current loop and duty are the same as for the battery and the PV.
+- **MPPT, optimal torque (default):** at λ_opt the turbine power is k_opt·ω³ with k_opt = ρ/2·π·R⁵·Cp_max/λ_opt³, so the boost draws P_w* = k_opt·ω³. A rotor that is too fast is braked harder than the wind drives it, and the other way round, so the speed settles at λ_opt. Only the rotor speed is measured; the Cp curve must be known.
+- **MPPT, P&O (comparison):** P&O on the power command (as for the PV) stalled the turbine: below λ_opt a fixed power command is unstable (the rotor slows, the turbine power falls, the rotor slows further). The P&O now steps the speed reference (±1.5 rad/s every 20 ms) and a speed PI (15 Hz) sets the generator torque. It needs no turbine data, but it climbs slowly.
+- **Model notes:** the shaft has one inertia (turbine and generator lumped in the PMSG block); two rigidly coupled inertias gave dependent states and the start-up solve dropped the capacitor voltages. The PMSG zero sequence is excluded (floating star point); with it the partitioning solver failed at t = 0.
+- **EMS:** P_bat* = P* − P_pv − P_wind plus the loss correction. **Vdc control:** the feedforward is battery + PV + wind power.
+
+Wind control: MPPT → current loop → duty → PWM.
+
+![Step 4c wind control](images/step04c_wind_control.png)
+
+DC-DC control: the battery share also subtracts the wind power (w_meas).
+
+![Step 4c DC-DC control](images/step04c_dcdc_control.png)
+
+Vdc control: the feedforward is V_bat·I_bat + V_pv·I_pv + V_w·I_w.
+
+![Step 4c Vdc control](images/step04c_vdc_control.png)
+
+Test: PV at 1000 W/m², P* = 3 kW from 0.05 s; the wind goes from 10 to 12 m/s (0.15 to 0.20 s) and from 12 to 8 m/s (0.35 to 0.37 s).
+
+| Case | Wind | ω | λ | Cp/Cp_max | P_avail | P_wind | P_bat | P_grid |
+|---|---|---|---|---|---|---|---|---|
+| A: optimal torque | 10 m/s | 45.4 rad/s | 7.95 | 99.4 % | 2.95 kW | 2.89 kW | −4.87 kW | 2.99 kW |
+| | 12 m/s | 53.9 rad/s | 7.86 | 98.4 % | 5.10 kW | 4.85 kW | −6.73 kW | 3.00 kW |
+| | 8 m/s | 36.3 rad/s | 7.94 | 99.3 % | 1.51 kW | 1.48 kW | −3.39 kW | 3.00 kW |
+| B: P&O (speed) | 10 m/s | 45.1 rad/s | 7.89 | 98.7 % | 2.95 kW | 2.73 kW | −4.59 kW | 3.00 kW |
+| | 12 m/s | 56.5 rad/s | 8.24 | 98.5 % | 5.10 kW | 5.22 kW | −7.13 kW | 2.99 kW |
+| | 8 m/s | 43.5 rad/s | 9.52 | 90.8 % | 1.51 kW | 1.44 kW | −3.35 kW | 3.01 kW |
+
+P_avail is the turbine power at Cp_max; P_wind is the electrical power into the boost (after the generator losses). PV gives 5.0 kW throughout.
+
+- **Optimal torque** follows λ_opt through both gusts; λ leaves 8 only while the rotor speeds up or slows down. **P&O** gets there too at 10 and 12 m/s, but after the drop to 8 m/s it is still climbing down at 0.6 s (λ = 9.5). Its power is also rougher, because each step moves the rotor energy. While the rotor speeds up, P&O windows can read higher than P_avail (5.22 kW at 12 m/s): the speed is not settled yet.
+- **Grid and DC link:** the grid power moves by 0.20 kW (A) and 0.32 kW (B); Vdc stays within ±1 V of 750 V.
+- **Ripple:** the boost current ripple is 7.5 A peak to peak, the V_w ripple 0.5 V.
+
+![Step 4c model](images/step04c_model.png)
+
+![Step 4c results](images/step04c_results.png)
+
 ## Modelling notes
 
 - Fixed-step discrete solver, Ts = 1 µs for the switching models; the controller runs at Tc = 200 µs (one carrier period).
@@ -277,7 +323,6 @@ Test: P* = 3 kW from 0.05 s; a cloud takes the irradiance from 1000 to 300 W/m²
 ## Possible next steps
 
 - Grid support: Q(V) and P(f) droop
-- A simple wind source on the DC link (PMSG + rectifier + boost, or a power profile)
 - Grid-forming / islanded operation
 - Dead time, SVPWM
 
